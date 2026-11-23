@@ -5,9 +5,10 @@ Standalone CLI utilities for environment setup, camera/projector calibration, Ar
 ## Interface
 
 - `[bless_tactical_tests.py:bless]` (`bless(case_name=None)`): Copies one or all tactical test result JSON files from `tests/tactical_cases/results` to `tests/tactical_cases/golden`. CLI: `python3 scripts/bless_tactical_tests.py [case_name]`.
+- `[build-opencv.sh]`: Shell script that clones `opencv-python` branch `4.x`, builds a wheel with GStreamer and GTK enabled (`-DWITH_GSTREAMER=ON -DWITH_GTK=ON -DBUILD_EXAMPLES=OFF`), and force-reinstalls it via `python3.12 -m pip`.
 - `[calculate_poses.py:get_position]` (`get_position(rotation_vector, translation_vector)`): Computes 3D world coordinates (`-R^T @ t`) from Rodrigues rotation and translation vectors.
 - `[calculate_poses.py:main]` (`main()`): CLI entry point that loads camera extrinsics, projector 3D calibration, and optional config overrides to print 3D poses in millimeters.
-- `[calibrate.py:run_calibrate]` (`run_calibrate(args)`): Loads calibration images and saves camera intrinsics to `camera_calibration.npz`. CLI flags: `--base-dir`, `--image-dir` (default `./images`).
+- `[calibrate.py:main]` (`main()`): Thin CLI wrapper delegating camera intrinsics calibration to `light_map.calibration.cli:run_calibrate`. CLI flags: `--base-dir`, `--image-dir` (default `./images`).
 - `[detect_aruco.py:detect_aruco]` (`detect_aruco()`): CLI entry point that captures a frame from `Camera`, detects `DICT_4X4_50` markers, annotates IDs and pixel side lengths, and saves `detected_markers.png`.
 - `[generate_aruco.py:img_to_b64]` (`img_to_b64(img)`): Encodes a marker image array as a base64 PNG string.
 - `[generate_aruco.py:generate_aruco_svg]` (`generate_aruco_svg(filename, mode, marker_size_in=1.0)`): Generates an SVG sheet of `DICT_4X4_50` ArUco markers in `sizes` or `grid` (5x4) mode. CLI flags: `--mode {sizes,grid}`, `--size`, `--size-mm`, `--output` (default `aruco_markers.svg`).
@@ -24,7 +25,7 @@ Standalone CLI utilities for environment setup, camera/projector calibration, Ar
 - `[install_app.py:install_binary]` (`install_binary()`): Installs `dist/light-map` to `~/.local/bin/light-map` (`0o755`).
 - `[install_app.py:create_desktop_entry]` (`create_desktop_entry()`): Creates `~/.local/share/applications/light-map.desktop` (`0o644`).
 - `[install_app.py:main]` (`main()`): CLI entry point that runs build, binary install, and desktop entry creation.
-- `[projector_calibration.py:run_projector_calibrate]` (`run_projector_calibrate(args)`): Runs selected projector homography (`projector`), PPI (`ppi`), and camera-to-world extrinsics (`extrinsics`) calibration steps. CLI flags: `--base-dir`, `--steps {projector,ppi,extrinsics}+`.
+- `[projector_calibration.py:main]` (`main()`): Thin CLI wrapper delegating projector homography (`projector`), PPI (`ppi`), and camera-to-world extrinsics (`extrinsics`) calibration to `light_map.calibration.cli:run_projector_calibrate`. CLI flags: `--base-dir`, `--steps {projector,ppi,extrinsics}+`.
 - `[run_real_frontend_e2e.py:find_free_port]` (`find_free_port()`): Finds an available ephemeral TCP port.
 - `[run_real_frontend_e2e.py:cleanup_old_resources]` (`cleanup_old_resources()`): Cleans leftover `/tmp/light_map_e2e_*`, `/var/tmp/light_map_e2e_*`, and `/dev/shm/light_map_*` files.
 - `[run_real_frontend_e2e.py:run_real_e2e]` (`run_real_e2e(initial_config_dir=None, keep_on_failure=True, skip_ui=False)`): Runs a hermetic backend-to-frontend E2E test (Playwright or API-only with `--skip-ui`). CLI flags: `--config-dir`, `--no-keep`, `--skip-ui`.
@@ -35,6 +36,7 @@ Standalone CLI utilities for environment setup, camera/projector calibration, Ar
 - `[verify_map_grid_layer.py:verify_map_grid_layer]` (`verify_map_grid_layer()`): CLI entry point that renders `MapGridLayer` at 1920x1080 and validates non-empty BGRA patch output.
 - `[verify_performance.py:verify]` (`verify()`): CLI entry point that starts `light_map` on `maps/grass-cave.svg`, drives remote API state transitions, and prints filtered performance logs.
 - `[verify_remote_api.py:verify_remote_api]` (`verify_remote_api()`): CLI entry point that starts `light_map` on `maps/test_blocker.svg` and exercises remote driver API endpoints.
+- `[visualize_distortion.py:visualize_distortion]` (`visualize_distortion(calib_file="projector_calibration.npz", output_file="distortion_field.png")`): Loads `projector_calibration.npz`, computes homography residuals, prints mean/max/median statistics, and renders a 5x-scaled residual vector field image.
 
 ## Invariants
 

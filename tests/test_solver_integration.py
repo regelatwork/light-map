@@ -4,7 +4,7 @@ Integration test for SequentialSolver.
 
 import numpy as np
 
-from light_map.core.calibration.solver import SequentialSolver
+from light_map.calibration.stereo_solver import SequentialSolver
 
 
 def test_solve_integration():

@@ -5,7 +5,7 @@ Test suite for SequentialSolver.
 import numpy as np
 import pytest
 
-from light_map.core.calibration.solver import SequentialSolver
+from light_map.calibration.stereo_solver import SequentialSolver
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ def test_solve_phase_2_basic(solver):
 
 
 def test_compute_rotation_angle_identity():
-    from light_map.core.calibration.solver import compute_rotation_angle
+    from light_map.calibration.stereo_solver import compute_rotation_angle
 
     R = np.eye(3)
     angle = compute_rotation_angle(R)
@@ -92,7 +92,7 @@ def test_compute_rotation_angle_identity():
 
 
 def test_compute_rotation_angle_known_rotations():
-    from light_map.core.calibration.solver import compute_rotation_angle
+    from light_map.calibration.stereo_solver import compute_rotation_angle
 
     # 15 degrees around Y axis
     theta_15 = np.deg2rad(15.0)
@@ -120,7 +120,7 @@ def test_compute_rotation_angle_known_rotations():
 
 
 def test_compute_rotation_angle_boundary_clamping():
-    from light_map.core.calibration.solver import compute_rotation_angle
+    from light_map.calibration.stereo_solver import compute_rotation_angle
 
     # Slight overshoot beyond 3.0 due to float precision
     R_overshoot = np.eye(3) * 1.0000001
@@ -138,7 +138,7 @@ def test_compute_rotation_angle_boundary_clamping():
 
 
 def test_compute_rotation_angle_reflection_rejected():
-    from light_map.core.calibration.solver import compute_rotation_angle
+    from light_map.calibration.stereo_solver import compute_rotation_angle
 
     # Improper rotation (det = -1)
     R_reflection = -np.eye(3)

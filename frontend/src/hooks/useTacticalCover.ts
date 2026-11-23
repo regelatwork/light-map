@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSystemState } from './useSystemState';
-import { useSelection } from '../components/SelectionContext';
+import { useSelection } from '../contexts/SelectionContext';
 import { getTacticalCover } from '../services/api';
 import type { CoverResult } from '../types/schema.generated';
 import { SelectionType } from '../types/system';

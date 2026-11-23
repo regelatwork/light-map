@@ -4,12 +4,6 @@ Core application primitives, shared data types, Pydantic configuration schemas, 
 
 ## Interface
 
-### Subpackages
-
-- [calibration](./calibration/README.md): Stereo calibration solver, wizard, lens/ROI utilities, and model re-exports.
-
-### Modules
-
 - `[analytics.py:AnalyticsManager]`, `[analytics.py:LatencyInstrument]`, `[analytics.py:track_wait]`: Menu usage telemetry persistence (`menu_stats.json`) and nanosecond pipeline latency instrumentation with percentile reporting (`avg_ms`, `p50_ms`, `p90_ms`, `p95_ms`).
 - `[app_context.py:AppContext]`, `[app_context.py:VisionContext]`, `[app_context.py:RemoteContext]`, `[app_context.py:MainContext]`: Dataclass containers for shared services and runtime state across main, vision worker, and remote API processes.
 - `[common_types.py:Layer]`, `[common_types.py:CompositeLayer]`, `[common_types.py:ImagePatch]`, `[common_types.py:LayerMode]`: Abstract visual layer base class with versioned patch caching and composite layer flattening.

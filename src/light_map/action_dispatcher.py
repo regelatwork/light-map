@@ -290,9 +290,15 @@ def handle_set_selection(
         except KeyError:
             sel_type = SelectionType.NONE
 
-        state.selection = SelectionState(
-            type=sel_type, id=str(sel_id) if sel_id is not None else None
-        )
+        from light_map.vision.environment_manager import EnvironmentManager
+
+        env_mgr = getattr(app, "environment_manager", None)
+        if isinstance(env_mgr, EnvironmentManager):
+            env_mgr.set_selection(sel_type, sel_id, state)
+        else:
+            state.selection = SelectionState(
+                type=sel_type, id=str(sel_id) if sel_id is not None else None
+            )
     return None
 
 

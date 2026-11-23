@@ -8,6 +8,7 @@ Central versioned application state repository (`WorldState`), monotonic-timesta
 - `[temporal_event_manager.py:TemporalEventManager]`: Heap-based future event scheduler (`schedule`, `schedule_mutation`, `cancel`, `has_event`, `get_remaining_time`, `check`, `advance`, `clear`) supporting key-based replacement and cancellation.
 - `[world_state.py:Transaction]`: Scoped atomic update helper (`update`) stamping multiple `VersionedAtom` updates with a shared `time.monotonic_ns()` timestamp.
 - `[world_state.py:WorldState]`: Central state repository exposing versioned properties and `*_version` timestamps (`viewport`, `menu_state`, `tokens`, `raw_tokens`, `blockers`, `raw_aruco`, `inputs`, `hands`, `handedness`, `gesture`, `current_scene_name`, `scene_data`, `map_render_state`, `fow_mask`, `discovered_ids`, `fow_disabled`, `visibility_mask`, `inspected_token_mask`, `effective_show_tokens`, `dwell_state`, `summon_progress`, `selection`, `inspected_token_id`, `tactical_bonuses`, `grid_metadata`, `projector_pose`, `active_pings`, `fps`, `system_time`, `calibration`, `config_version`), plus `transaction`, `update_from_frame`, `apply`, `invalidate_config`, `to_dict`, and `clear_raw_aruco`.
+- `[state_mirror.py:StateMirrorSynchronizer]`: Synchronizes `WorldState`, tokens, menu, tactical bonuses, config, and map lists to the multiprocessing `state_mirror` (`initialize`, `sync`) using monotonic timestamp diffing.
 
 ## Invariants
 

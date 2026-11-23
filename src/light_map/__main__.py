@@ -10,6 +10,7 @@ import time
 import cv2
 import numpy as np
 
+from light_map.calibration.cli import run_calibrate, run_projector_calibrate
 from light_map.core.common_types import (
     Action,
     MenuActions,
@@ -27,26 +28,10 @@ from light_map.input.input_manager import InputManager
 from light_map.interactive_app import AppConfig, InteractiveApp
 from light_map.map.map_config import MapConfigManager
 from light_map.rendering.projector import ProjectorDistortionModel
+from light_map.state.state_mirror import StateMirrorSynchronizer
 from light_map.vision.infrastructure.camera import Camera
 from light_map.vision.infrastructure.frame_producer import FrameProducer
 from light_map.vision.infrastructure.process_manager import VisionProcessManager
-
-
-# Import calibration functions from scripts (these will be renamed/moved later)
-# For now we use relative imports if possible, or we might need to add scripts to path
-sys.path.append(os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
-try:
-    from calibrate import run_calibrate
-    from projector_calibration import run_projector_calibrate
-except ImportError:
-    # If scripts are not available (e.g. in some build environments), provide stubs
-    def run_calibrate(args):
-        print("Error: Camera calibration script not found.")
-        sys.exit(1)
-
-    def run_projector_calibrate(args):
-        print("Error: Projector calibration script not found.")
-        sys.exit(1)
 
 
 def camera_capture_loop(camera, operator, stop_event):
@@ -293,80 +278,17 @@ def run_app(args):
                 )
                 logger.critical(msg)
 
-            # Populate initial config mirror
-            state_mirror["config"] = {
-                "cam_res": (current_camera_width, current_camera_height),
-                "proj_res": (native_screen_width, native_screen_height),
-                "remote_hands": args.remote_hands,
-                "remote_tokens": args.remote_tokens,
-                "remote_host": args.remote_host,
-                "remote_port": args.remote_port,
-                "enable_hand_masking": app.config.enable_hand_masking,
-                "enable_aruco_masking": app.config.enable_aruco_masking,
-                "aruco_mask_intensity": app.config.aruco_mask_intensity,
-                "pointer_offset_mm": app.config.pointer_offset_mm,
-                "gm_position": str(app.config.gm_position),
-                "debug_mode": app.debug_mode,
-                "fow_disabled": app.fow_manager.is_disabled if app.fow_manager else True,
-                "current_map_path": app.current_map_path,
-                "projector_ppi": app.config.projector_ppi,
-                "map_width": app.map_system.svg_loader.width if app.map_system.svg_loader else 0.0,
-                "map_height": app.map_system.svg_loader.height
-                if app.map_system.svg_loader
-                else 0.0,
-                "token_profiles": {
-                    k: {"size": v.size, "height_mm": v.height_mm}
-                    for k, v in app.map_config.data.global_settings.token_profiles.items()
-                },
-                "aruco_defaults": {
-                    str(k): {
-                        "name": v.name,
-                        "type": v.type,
-                        "profile": v.profile,
-                        "size": v.size,
-                        "height_mm": v.height_mm,
-                        "color": v.color,
-                    }
-                    for k, v in app.map_config.data.global_settings.aruco_defaults.items()
-                },
-                "stereo_vision": {
-                    "enable_stereo": app.config.stereo_vision.enable_stereo,
-                    "baseline_separation_mm": app.config.stereo_vision.baseline_separation_mm,
-                    "camera_left_device": app.config.stereo_vision.camera_left_device,
-                    "camera_right_device": app.config.stereo_vision.camera_right_device,
-                },
-            }
-
-            # Populate initial state mirror for world, tokens, and menu
-            state_mirror["world"] = app.state.to_dict()
-            state_mirror["tokens"] = [t.to_dict() for t in app.state.tokens]
-            if app.state.menu_state:
-                state_mirror["menu"] = {
-                    "title": app.state.menu_state.current_menu_title,
-                    "depth": len(getattr(app.state.menu_state, "node_stack_titles", [])),
-                    "items": [item.title for item in app.state.menu_state.active_items],
-                }
-            else:
-                state_mirror["menu"] = None
-
-            # Populate initial maps list
-            state_mirror["maps"] = {
-                path: {
-                    "name": os.path.basename(path),
-                    "aruco_overrides": {
-                        str(aid): {
-                            "name": v.name,
-                            "type": v.type,
-                            "profile": v.profile,
-                            "size": v.size,
-                            "height_mm": v.height_mm,
-                            "color": v.color,
-                        }
-                        for aid, v in entry.aruco_overrides.items()
-                    },
-                }
-                for path, entry in app.map_config.data.maps.items()
-            }
+            # Populate initial state mirror
+            mirror_sync = StateMirrorSynchronizer(
+                state_mirror=state_mirror,
+                cam_res=(current_camera_width, current_camera_height),
+                proj_res=(native_screen_width, native_screen_height),
+                remote_hands=args.remote_hands,
+                remote_tokens=args.remote_tokens,
+                remote_host=args.remote_host,
+                remote_port=args.remote_port,
+            )
+            mirror_sync.initialize(app)
 
             # Calculate number of consumers for the camera frames
             # 1 for ArucoWorker, 1 for HandWorker, 1 for RemoteDriverWorker if enabled
@@ -472,42 +394,8 @@ def run_app(args):
                         )
                         cam_thread_right.start()
 
-                    last_map_config_version = -1
-                    last_debug_mode = None
-                    last_map_path = None
-                    last_fow_disabled = None
-                    last_gm_position = None
-                    last_hand_masking = None
-                    last_aruco_masking = None
-                    last_world_ts = -1
-                    last_tokens_ts = -1
-                    last_menu_ts = -1
-                    last_projector_pose_ts = -1
-                    last_config_ts = -1
-                    last_aruco_intensity = -1
-                    last_aruco_persistence = -1
-                    last_pointer_offset = -1
-                    last_tactical_ts = -1
-
                     def render_cb(state, actions):
-                        nonlocal \
-                            startup_action_executed, \
-                            last_map_config_version, \
-                            last_debug_mode, \
-                            last_map_path, \
-                            last_fow_disabled, \
-                            last_gm_position, \
-                            last_hand_masking, \
-                            last_aruco_masking, \
-                            last_world_ts, \
-                            last_tokens_ts, \
-                            last_menu_ts, \
-                            last_projector_pose_ts, \
-                            last_config_ts, \
-                            last_aruco_intensity, \
-                            last_aruco_persistence, \
-                            last_pointer_offset, \
-                            last_tactical_ts
+                        nonlocal startup_action_executed
 
                         # A. Handle Startup Actions (Execute once)
                         if args.action and not startup_action_executed:
@@ -567,185 +455,7 @@ def run_app(args):
                             app_win.update_image(output_image)
 
                         # D. Update State Mirror for Remote Driver (AFTER process_state)
-                        if state_mirror is not None:
-                            # 1. Update Frequent State (World, Tokens, Menu) if they changed
-                            # WorldState tracks granular timestamps for all components
-                            current_world_ts = max(
-                                state.scene_version,
-                                state.viewport_version,
-                                state.hands_version,
-                                state.fow_version,
-                                state.visibility_version,
-                                state.tactical_bonuses_version,
-                                state.map_version,
-                                state.menu_version,
-                                state.tokens_version,
-                                state.notifications_version,
-                                state.projector_pose_version,
-                                state.config_version,
-                            )
-
-                            if current_world_ts != last_world_ts:
-                                state_mirror["world"] = state.to_dict()
-                                last_world_ts = current_world_ts
-
-                            if state.tokens_version != last_tokens_ts:
-                                state_mirror["tokens"] = [t.to_dict() for t in state.tokens]
-                                last_tokens_ts = state.tokens_version
-
-                            if state.menu_version != last_menu_ts:
-                                if state.menu_state:
-                                    state_mirror["menu"] = {
-                                        "title": state.menu_state.current_menu_title,
-                                        "depth": len(
-                                            getattr(
-                                                state.menu_state,
-                                                "node_stack_titles",
-                                                [],
-                                            )
-                                        ),
-                                        "items": [
-                                            item.title for item in state.menu_state.active_items
-                                        ],
-                                    }
-                                else:
-                                    state_mirror["menu"] = None
-                                last_menu_ts = state.menu_version
-
-                            if state.tactical_bonuses_version != last_tactical_ts:
-                                state_mirror["tactical_bonuses"] = {
-                                    str(tid): res.to_dict()
-                                    for tid, res in state.tactical_bonuses.items()
-                                }
-                                last_tactical_ts = state.tactical_bonuses_version
-
-                            # 2. Update Configuration (Only if changed)
-                            current_map_config_version = getattr(app.map_config, "version", 0)
-                            fow_disabled = app.fow_manager.is_disabled if app.fow_manager else True
-
-                            if (
-                                current_map_config_version != last_map_config_version
-                                or state.projector_pose_version != last_projector_pose_ts
-                                or state.config_version != last_config_ts
-                                or app.debug_mode != last_debug_mode
-                                or app.current_map_path != last_map_path
-                                or fow_disabled != last_fow_disabled
-                                or str(app.config.gm_position) != last_gm_position
-                                or app.config.enable_hand_masking != last_hand_masking
-                                or app.config.enable_aruco_masking != last_aruco_masking
-                                or app.config.aruco_mask_intensity != last_aruco_intensity
-                                or app.config.aruco_mask_persistence_s != last_aruco_persistence
-                                or app.config.pointer_offset_mm != last_pointer_offset
-                            ):
-                                last_projector_pose_ts = state.projector_pose_version
-                                last_config_ts = state.config_version
-                                last_debug_mode = app.debug_mode
-                                last_map_path = app.current_map_path
-                                last_fow_disabled = fow_disabled
-                                last_gm_position = str(app.config.gm_position)
-                                last_hand_masking = app.config.enable_hand_masking
-                                last_aruco_masking = app.config.enable_aruco_masking
-                                last_aruco_intensity = app.config.aruco_mask_intensity
-                                last_aruco_persistence = app.config.aruco_mask_persistence_s
-                                last_pointer_offset = app.config.pointer_offset_mm
-                                calibrated_pos = (
-                                    app.config.projector_3d_model.calibrated_projector_center
-                                    if app.config.projector_3d_model
-                                    else None
-                                )
-                                gs = app.map_config.data.global_settings
-                                state_mirror["config"] = {
-                                    "cam_res": (
-                                        current_camera_width,
-                                        current_camera_height,
-                                    ),
-                                    "proj_res": (
-                                        native_screen_width,
-                                        native_screen_height,
-                                    ),
-                                    "calibrated_projector_pos": calibrated_pos.tolist()
-                                    if calibrated_pos is not None
-                                    else None,
-                                    "current_projector_pos": state.projector_pose.to_list(),
-                                    "remote_hands": args.remote_hands,
-                                    "remote_tokens": args.remote_tokens,
-                                    "remote_port": args.remote_port,
-                                    "enable_hand_masking": app.config.enable_hand_masking,
-                                    "enable_aruco_masking": app.config.enable_aruco_masking,
-                                    "aruco_mask_intensity": app.config.aruco_mask_intensity,
-                                    "aruco_mask_persistence_s": app.config.aruco_mask_persistence_s,
-                                    "aruco_mask_padding": gs.aruco_mask_padding,
-                                    "pointer_offset_mm": app.config.pointer_offset_mm,
-                                    "gm_position": str(app.config.gm_position),
-                                    "debug_mode": app.debug_mode,
-                                    "fow_disabled": fow_disabled,
-                                    "projector_ppi": app.config.projector_ppi,
-                                    "use_projector_3d_model": gs.use_projector_3d_model,
-                                    "projector_pos_x_override": gs.projector_pos_x_override,
-                                    "projector_pos_y_override": gs.projector_pos_y_override,
-                                    "projector_pos_z_override": gs.projector_pos_z_override,
-                                    "door_thickness_multiplier": gs.door_thickness_multiplier,
-                                    "inspection_linger_duration": gs.inspection_linger_duration,
-                                    "detection_algorithm": str(gs.detection_algorithm),
-                                    "naming_style": str(gs.naming_style),
-                                    "current_map_path": app.current_map_path,
-                                    "map_width": app.map_system.svg_loader.width
-                                    if app.map_system.svg_loader
-                                    else 0.0,
-                                    "map_height": app.map_system.svg_loader.height
-                                    if app.map_system.svg_loader
-                                    else 0.0,
-                                    "token_profiles": {
-                                        k: {"size": v.size, "height_mm": v.height_mm}
-                                        for k, v in gs.token_profiles.items()
-                                    },
-                                    "aruco_defaults": {
-                                        str(k): {
-                                            "name": v.name,
-                                            "type": v.type,
-                                            "profile": v.profile,
-                                            "size": v.size,
-                                            "height_mm": v.height_mm,
-                                            "color": v.color,
-                                        }
-                                        for k, v in gs.aruco_defaults.items()
-                                    },
-                                    "stereo_vision": {
-                                        "enable_stereo": app.config.stereo_vision.enable_stereo,
-                                        "baseline_separation_mm": app.config.stereo_vision.baseline_separation_mm,
-                                        "camera_left_device": app.config.stereo_vision.camera_left_device,
-                                        "camera_right_device": app.config.stereo_vision.camera_right_device,
-                                    },
-                                }
-
-                                # 3. Update Map List (if map config changed)
-                                if current_map_config_version != last_map_config_version:
-                                    state_mirror["maps"] = {
-                                        path: {
-                                            "name": os.path.basename(path),
-                                            "aruco_overrides": {
-                                                str(aid): {
-                                                    "name": v.name,
-                                                    "type": v.type,
-                                                    "profile": v.profile,
-                                                    "size": v.size,
-                                                    "height_mm": v.height_mm,
-                                                    "color": v.color,
-                                                }
-                                                for aid, v in entry.aruco_overrides.items()
-                                            },
-                                        }
-                                        for path, entry in app.map_config.data.maps.items()
-                                    }
-                                    last_map_config_version = current_map_config_version
-
-                                last_debug_mode = app.debug_mode
-                                last_map_path = app.current_map_path
-                                last_fow_disabled = fow_disabled
-                                last_gm_position = str(app.config.gm_position)
-                                last_hand_masking = app.config.enable_hand_masking
-                                last_aruco_masking = app.config.enable_aruco_masking
-                                last_aruco_persistence = app.config.aruco_mask_persistence_s
+                        mirror_sync.sync(app, state)
 
                         # E. Process Actions
                         should_break = False

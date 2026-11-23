@@ -802,60 +802,9 @@ class InteractiveApp:
 
         self._last_tactical_calc_version = current_version
         self._last_tactical_attacker_id = attacker_id
-
-        all_tokens = state.tokens
-        attacker = next((t for t in all_tokens if t.id == attacker_id), None)
-        if not attacker:
-            state.tactical_bonuses = {}
-            return
-
-        # Resolve profiles for size logic
-        map_file = self.current_map_path
-        attacker_profile = self.map_config.resolve_token_profile(attacker.id, map_file)
-
-        # Check all potential targets
-        new_bonuses = {}
-        engine = self.visibility_engine
-
-        for target in all_tokens:
-            if target.id == attacker_id:
-                continue
-
-            dist_sq = (target.world_x - attacker.world_x) ** 2 + (
-                target.world_y - attacker.world_y
-            ) ** 2
-            spacing = engine.grid_spacing_svg
-            limit_sq = (20.0 * spacing) ** 2
-            if dist_sq > limit_sq:
-                continue
-
-            target_profile = self.map_config.resolve_token_profile(target.id, map_file)
-
-            # Ensure sizes are correct
-            attacker_copy = attacker.copy()
-            attacker_copy.size = attacker_profile.size
-            target_copy = target.copy()
-            target_copy.size = target_profile.size
-
-            # Create augmented mask for soft cover
-            augmented_mask = engine.blocker_mask.copy()
-            for blocker in all_tokens:
-                if blocker.id not in (attacker_id, target.id):
-                    engine.stamp_token_footprint(augmented_mask, blocker)
-
-            try:
-                cover_result = engine.calculate_token_cover_bonuses(
-                    attacker_copy, target_copy, augmented_mask
-                )
-                new_bonuses[target.id] = cover_result
-            except Exception as e:
-                import logging
-
-                logging.getLogger(__name__).error(
-                    "Error calculating tactical cover for target %d: %s",
-                    target.id,
-                    e,
-                    exc_info=True,
-                )
-
-        state.tactical_bonuses = new_bonuses
+        self.environment_manager.update_tactical_bonuses(
+            attacker_id=attacker_id,
+            map_file=self.current_map_path,
+            state=state,
+            enemies_only=False,
+        )

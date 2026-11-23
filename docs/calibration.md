@@ -127,7 +127,7 @@ ______________________________________________________________________
 | :--- | :--- | :--- |
 | **Marker not detected** | Poor lighting or glare | Adjust ambient light; use matte markers. |
 | **High Reprojection Error** | Incorrect token height | Verify `height_mm` in the global configuration. |
-| **Edges are misaligned** | Lens distortion | Ensure Camera Intrinsics are accurate; use `visualize_distortion.py`. |
+| **Edges are misaligned** | Lens distortion | Ensure Camera Intrinsics are accurate; use `scripts/visualize_distortion.py`. |
 | **Calibration drift** | Camera/Projector moved | Re-calibrate. Use rigid mounts to prevent movement. |
 | **"Homography failed"** | Pattern too small | Ensure the projector pattern fills most of the camera's view. |
 

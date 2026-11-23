@@ -4,7 +4,7 @@ Top-level vision orchestration: environment visibility/fog-of-war state manageme
 
 ## Interface
 
-- `[environment_manager.py:EnvironmentManager]` — Manages `VisibilityEngine` and `FogOfWarManager` lifecycle and `WorldState` synchronization via `sync_vision`, `rebuild_visibility_stack`, `sync_blockers_to_state`, `toggle_door`, `reset_fow`, and `toggle_fow`.
+- `[environment_manager.py:EnvironmentManager]` — Manages `VisibilityEngine` and `FogOfWarManager` lifecycle and `WorldState` synchronization via `sync_vision`, `rebuild_visibility_stack`, `sync_blockers_to_state`, `toggle_door`, `reset_fow`, `toggle_fow`, `set_selection`, and `update_tactical_bonuses`.
 - `[scanning_scene.py:ScanStage]` — Enum defining token-scanning state-machine stages (`START`, flash sequence, structured-light dark/pattern sequence, `PROCESS`, `SHOW_RESULT`, `DONE`).
 - `[scanning_scene.py:ScanningScene]` — `Scene` subclass orchestrating flash, structured-light, and ArUco token scans (`on_enter`, `on_exit`, `update`, `render`, `get_active_layers`, `blocking`, `show_tokens`, `should_hide_overlays`).
 

@@ -1,6 +1,6 @@
-import { Dashboard } from './components/Dashboard';
-import { SelectionProvider } from './components/SelectionContext';
-import { CalibrationProvider } from './components/CalibrationContext';
+import { Dashboard } from './components/panels/Dashboard';
+import { SelectionProvider } from './contexts/SelectionContext';
+import { CalibrationProvider } from './contexts/CalibrationContext';
 import { PlayerApp } from './apps/PlayerDashboard/PlayerApp';
 
 function App() {

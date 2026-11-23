@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any
 from light_map.core.common_types import GridMetadata, SceneId, SelectionType
 from light_map.state.world_state import SelectionState
 from light_map.visibility.fow_manager import FogOfWarManager
-from light_map.visibility.visibility_engine import VisibilityEngine
+from light_map.visibility.visibility_engine import VisibilityEngine, calculate_tactical_bonuses
 
 
 if TYPE_CHECKING:
@@ -181,3 +181,45 @@ class EnvironmentManager:
             self.context.notifications.add_notification(f"GM: Fog of War {state_str}")
             return self.fow_manager.is_disabled
         return None
+
+    def set_selection(
+        self,
+        selection_type: SelectionType,
+        selection_id: str | None = None,
+        state: WorldState | None = None,
+    ) -> None:
+        """Updates the active selection in WorldState."""
+        state = state or self.state
+        if state is not None:
+            state.selection = SelectionState(
+                type=selection_type,
+                id=str(selection_id) if selection_id is not None else None,
+            )
+
+    def update_tactical_bonuses(
+        self,
+        attacker_id: int,
+        map_file: str | None,
+        state: WorldState | None = None,
+        enemies_only: bool = False,
+    ) -> None:
+        """Computes tactical cover bonuses for `attacker_id` and updates WorldState."""
+        state = state or self.state
+        if state is None or not self.visibility_engine:
+            return
+
+        all_tokens = state.tokens
+        attacker = next((t for t in all_tokens if t.id == attacker_id), None)
+        if not attacker:
+            if state.tactical_bonuses:
+                state.tactical_bonuses = {}
+            return
+
+        state.tactical_bonuses = calculate_tactical_bonuses(
+            engine=self.visibility_engine,
+            attacker=attacker,
+            all_tokens=all_tokens,
+            map_config=self.context.map_config_manager,
+            map_file=map_file,
+            enemies_only=enemies_only,
+        )

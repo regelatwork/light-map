@@ -183,7 +183,6 @@ class ExclusiveVisionScene(BaseMapScene):
 
         engine = self.context.visibility_engine
         mask_w, mask_h = engine.width, engine.height
-        spacing = engine.grid_spacing_svg
 
         token_mask, _ = engine.get_token_vision_mask(
             self.token_id,
@@ -203,101 +202,25 @@ class ExclusiveVisionScene(BaseMapScene):
         # --- TACTICAL COVER CALCULATION ---
         if self.context.state:
             old_bonuses = self.context.state.tactical_bonuses
-            new_bonuses = {}
-            changed = False
-
-            # Use combined tokens list for calculation
-            all_tokens = []
-            all_tokens.extend(self.context.state.tokens)
+            all_tokens = list(self.context.state.tokens)
             existing_ids = {t.id for t in all_tokens}
             for rt in self.context.raw_tokens:
                 if rt.id not in existing_ids:
                     all_tokens.append(rt)
 
-            # Determine profile of inspected token
-            inspected_profile = self.context.map_config_manager.resolve_token_profile(
-                self.token_id, map_file
+            from light_map.visibility.visibility_engine import calculate_tactical_bonuses
+
+            new_bonuses = calculate_tactical_bonuses(
+                engine=engine,
+                attacker=target_token,
+                all_tokens=all_tokens,
+                map_config=self.context.map_config_manager,
+                map_file=map_file,
+                enemies_only=True,
+                max_range_grid=20.0,
             )
-            is_inspected_pc = inspected_profile.type == "PC"
 
-            for t in all_tokens:
-                if t.id == self.token_id:
-                    continue
-
-                # Check profile of 'other' token
-                other_profile = self.context.map_config_manager.resolve_token_profile(
-                    t.id, map_file
-                )
-                is_other_pc = other_profile.type == "PC"
-
-                # Tactical Rule:
-                # 1. If we inspect a PC, calculate cover for all visible tokens (mostly NPCs).
-                # 2. If we inspect an NPC, calculate cover ONLY for visible PCs.
-                is_enemy = (is_inspected_pc and not is_other_pc) or (
-                    not is_inspected_pc and is_other_pc
-                )
-                if not is_enemy:
-                    # logging.debug(f"[ExclusiveVision] Skipping non-enemy: {self.token_id} to {t.id}")
-                    continue
-
-                # Ensure sizes are correct for cover calculation
-                source_token_copy = target_token.copy()
-                source_token_copy.size = inspected_profile.size
-
-                target_token_copy = t.copy()
-                target_token_copy.size = other_profile.size
-
-                # Check if token is within reasonable tactical range (e.g. 100ft / 20 squares)
-                dist_sq = (t.world_x - target_token.world_x) ** 2 + (
-                    t.world_y - target_token.world_y
-                ) ** 2
-                spacing = engine.grid_spacing_svg
-                max_range_svg = 20.0 * spacing  # 20 squares
-                if dist_sq > max_range_svg**2:
-                    logging.debug(
-                        f"[ExclusiveVision] Token {t.id} too far: {np.sqrt(dist_sq) / spacing:.1f} squares"
-                    )
-                    continue
-
-                # --- AUGMENTED MASK FOR SOFT COVER ---
-                # Create a temporary blocker mask that includes other tokens as soft cover.
-                augmented_mask = engine.blocker_mask.copy()
-                for blocker_token in all_tokens:
-                    # Exclude the attacker and the current target to avoid self-blocking.
-                    if blocker_token.id not in (self.token_id, t.id):
-                        engine.stamp_token_footprint(augmented_mask, blocker_token)
-
-                cover_result = engine.calculate_token_cover_bonuses(
-                    source_token_copy, target_token_copy, augmented_mask
-                )
-                ac, reflex = cover_result.ac_bonus, cover_result.reflex_bonus
-
-                # Log to INFO for every enemy within tactical range to verify logic
-                if ac == -1:
-                    logging.info(
-                        f"[ExclusiveVision] Token {t.id} ({other_profile.name}): TOTAL COVER"
-                    )
-                elif ac == 0:
-                    logging.info(
-                        f"[ExclusiveVision] Token {t.id} ({other_profile.name}): CLEAR LOS"
-                    )
-                else:
-                    logging.info(
-                        f"[ExclusiveVision] Token {t.id} ({other_profile.name}): AC={ac}, Reflex={reflex}, Segments={len(cover_result.segments)}"
-                    )
-
-                # Final Filter for RENDERING labels:
-                # We show labels for ALL enemies within range (already checked above)
-                # regardless of searchlight status.
-
-                old_result = old_bonuses.get(t.id)
-                if old_result != cover_result:
-                    changed = True
-
-                new_bonuses[t.id] = cover_result
-
-            # Update state if logical content changed or population changed
-            if changed or len(new_bonuses) != len(old_bonuses):
+            if new_bonuses != old_bonuses:
                 self.context.state.tactical_bonuses = new_bonuses
 
     def render(self, frame: np.ndarray) -> np.ndarray:

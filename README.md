@@ -176,23 +176,7 @@ This will create a `light-map` binary in `dist/`, install it to `~/.local/bin`, 
 | --- | --- | --- |
 | `src` | [./src/README.md](./src/README.md) | Python backend package (`light_map`) and standalone executable entry wrapper (`light_map_entry.py`). |
 | `frontend` | [./frontend/README.md](./frontend/README.md) | React + TypeScript + Vite web application providing the GM dashboard, interactive schematic canvas, calibration wizards, and `/player` tactical dashboard. |
-| `scripts` | [./scripts/README.md](./scripts/README.md) | Standalone CLI utilities for environment setup, calibration, ArUco/QR generation, TypeScript schema sync, desktop packaging, and verification harnesses. |
-
-## Local Interface & Invariants
-
-### Interface
-
-- `[build-opencv.sh]`: Shell script that clones `opencv-python` branch `4.x`, builds a wheel with GStreamer and GTK enabled (`-DWITH_GSTREAMER=ON -DWITH_GTK=ON -DBUILD_EXAMPLES=OFF`), and force-reinstalls it via `python3.12 -m pip`.
-- `[visualize_distortion.py:visualize_distortion]`: Loads `projector_calibration.npz`, computes homography residuals (`proj_pts - theoretical_proj_pts`), prints mean/max/median residual statistics, and renders a 5x-scaled residual vector field image (`distortion_field.png`).
-
-### Invariants
-
-- `[visualize_distortion.py:visualize_distortion]`: Returns early without writing output if `calib_file` does not exist; falls back to `1920x1080` if neither `projector_resolution` nor `resolution` exists in the `.npz` archive; colors vectors red when residual magnitude exceeds `5.0` px and blue otherwise.
-
-### Side Effects
-
-- `[build-opencv.sh]`: Creates and removes a temporary directory (`mktemp -d`), clones `https://github.com/opencv/opencv-python.git`, builds wheels, and installs `opencv-python` into the `python3.12` environment.
-- `[visualize_distortion.py:visualize_distortion]`: Reads `calib_file` from disk, prints statistics to stdout, and writes `output_file` via `cv2.imwrite`.
+| `scripts` | [./scripts/README.md](./scripts/README.md) | Standalone CLI utilities for environment setup, calibration, distortion visualization, ArUco/QR generation, TypeScript schema sync, desktop packaging, and verification harnesses. |
 
 ## Verification
 

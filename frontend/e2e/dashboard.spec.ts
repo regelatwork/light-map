@@ -13,13 +13,14 @@ test.describe('Dashboard E2E', () => {
       const win = window as unknown as E2EWindow;
 
       win.WebSocket = function (url: string) {
-        const instance = new (MockWebSocketClass as any)(url);
+        const Ctor = MockWebSocketClass as unknown as new (u: string) => MockWebSocket;
+        const instance = new Ctor(url);
         win.mockWs = instance;
         setTimeout(() => {
           instance.triggerOpen();
         }, 50);
         return instance;
-      } as any;
+      } as unknown as typeof WebSocket;
 
       Object.assign(win.WebSocket, {
         CONNECTING: 0,

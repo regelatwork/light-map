@@ -38,7 +38,8 @@ test.describe('Map Centering E2E', () => {
       const win = window as unknown as E2EWindow;
 
       win.WebSocket = function (url: string) {
-        const instance = new (MockWebSocketClass as any)(url);
+        const Ctor = MockWebSocketClass as unknown as new (u: string) => MockWebSocket;
+        const instance = new Ctor(url);
         win.mockWs = instance;
 
         setTimeout(() => {
@@ -48,13 +49,13 @@ test.describe('Map Centering E2E', () => {
               scene: 'VIEWING',
               fps: 60,
               viewport: { x: 500, y: 375, zoom: 1.0, rotation: 90 },
-            } as any,
+            } as unknown as SystemState['world'],
             config: {
               proj_res: [1000, 750],
               current_map_path: 'map_rotated.svg',
               map_width: 800,
               map_height: 600,
-            } as any,
+            } as unknown as SystemState['config'],
             grid_origin_svg_x: 400,
             grid_origin_svg_y: 300,
             isConnected: true,
@@ -63,7 +64,7 @@ test.describe('Map Centering E2E', () => {
         }, 50);
 
         return instance;
-      } as any;
+      } as unknown as typeof WebSocket;
       Object.assign(win.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
     }, MockWebSocket.toString());
 
@@ -101,7 +102,8 @@ test.describe('Map Centering E2E', () => {
       const win = window as unknown as E2EWindow;
 
       win.WebSocket = function (url: string) {
-        const instance = new (MockWebSocketClass as any)(url);
+        const Ctor = MockWebSocketClass as unknown as new (u: string) => MockWebSocket;
+        const instance = new Ctor(url);
         win.mockWs = instance;
 
         setTimeout(() => {
@@ -111,13 +113,13 @@ test.describe('Map Centering E2E', () => {
               scene: 'VIEWING',
               fps: 60,
               viewport: { x: 400, y: 300, zoom: 1.0, rotation: 0 },
-            } as any,
+            } as unknown as SystemState['world'],
             config: {
               proj_res: [1000, 750],
               current_map_path: 'map_fallback.svg',
               map_width: 800,
               map_height: 600,
-            } as any,
+            } as unknown as SystemState['config'],
             grid_origin_svg_x: 0,
             grid_origin_svg_y: 0,
             isConnected: true,
@@ -126,7 +128,7 @@ test.describe('Map Centering E2E', () => {
         }, 50);
 
         return instance;
-      } as any;
+      } as unknown as typeof WebSocket;
       Object.assign(win.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
     }, MockWebSocket.toString());
 

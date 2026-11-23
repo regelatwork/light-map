@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import math
 import os
 import subprocess
 import sys
@@ -21,6 +22,49 @@ from light_map.visibility.visibility_engine import VisibilityEngine, _numba_trac
 
 
 STATUS_MAP = {0: "CLEAR", 1: "BLOCKED", 2: "OBSCURED_LOW"}
+
+
+def _compare_tactical_outputs(actual: dict, golden: dict) -> bool:
+    """Compares tactical JSON outputs with float tolerance and deterministic tie-breaking."""
+    if actual.get("case_name") != golden.get("case_name"):
+        return False
+
+    a_grid, g_grid = actual.get("grid_params", {}), golden.get("grid_params", {})
+    if a_grid.get("mask_resolution") != g_grid.get("mask_resolution"):
+        return False
+    for k in ("spacing_svg", "svg_to_mask_scale"):
+        if not math.isclose(a_grid.get(k, 0.0), g_grid.get(k, 0.0), rel_tol=1e-9, abs_tol=1e-9):
+            return False
+
+    a_res, g_res = actual.get("cover_result", {}), golden.get("cover_result", {})
+    for k in ("ac_bonus", "reflex_bonus", "wedges"):
+        if a_res.get(k) != g_res.get(k):
+            return False
+    for k in ("total_ratio", "wall_ratio"):
+        if not math.isclose(a_res.get(k, 0.0), g_res.get(k, 0.0), rel_tol=1e-9, abs_tol=1e-9):
+            return False
+
+    a_apex, g_apex = a_res.get("best_apex_svg", []), g_res.get("best_apex_svg", [])
+    if len(a_apex) != len(g_apex) or any(
+        not math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-9) for x, y in zip(a_apex, g_apex)
+    ):
+        return False
+
+    def _sort_key(sample: dict):
+        return (round(sample["angle_rad"], 9), sample["mask_xy"][0], sample["mask_xy"][1])
+
+    a_samples = sorted(a_res.get("boundary_samples", []), key=_sort_key)
+    g_samples = sorted(g_res.get("boundary_samples", []), key=_sort_key)
+    if len(a_samples) != len(g_samples):
+        return False
+
+    for a_s, g_s in zip(a_samples, g_samples):
+        if a_s["mask_xy"] != g_s["mask_xy"] or a_s["status"] != g_s["status"]:
+            return False
+        if not math.isclose(a_s["angle_rad"], g_s["angle_rad"], rel_tol=1e-9, abs_tol=1e-9):
+            return False
+
+    return True
 
 
 def run_test_case(case_path: str):
@@ -319,12 +363,11 @@ def run_test_case(case_path: str):
     with open(golden_path) as f:
         golden_json = json.load(f)
 
-    if output_json == golden_json:
+    if _compare_tactical_outputs(output_json, golden_json):
         print(f"PASS: {case_name}")
         return True
     else:
         print(f"FAIL: {case_name} (JSON mismatch)")
-        # Simple diff print could be added here
         return False
 
 

@@ -65,7 +65,7 @@ def test_generate_stereo_calibration_pattern_optical_markers_detectable():
 
     corners, ids, _ = detector.detectMarkers(img)
     assert ids is not None
-    detected_ids = [int(i[0]) for i in ids]
+    detected_ids = [int(i) for i in np.asarray(ids).flatten()]
     for expected_id in range(42, 50):
         assert expected_id in detected_ids, f"Projected marker {expected_id} not detected"
 

@@ -46,9 +46,19 @@ export const ConfigurationSidebar: React.FC = () => {
   const [localVpY, setLocalVpY] = useState<number | null>(null);
   const [localVpZoom, setLocalVpZoom] = useState<number | null>(null);
 
-  const vpX = localVpX !== null ? localVpX : world.viewport?.x || 0;
-  const vpY = localVpY !== null ? localVpY : world.viewport?.y || 0;
-  const vpZoom = localVpZoom !== null ? localVpZoom : world.viewport?.zoom || 1.0;
+  const vpX =
+    localVpX !== null && (!world.viewport || Math.abs(world.viewport.x - localVpX) >= 0.001)
+      ? localVpX
+      : world.viewport?.x || 0;
+  const vpY =
+    localVpY !== null && (!world.viewport || Math.abs(world.viewport.y - localVpY) >= 0.001)
+      ? localVpY
+      : world.viewport?.y || 0;
+  const vpZoom =
+    localVpZoom !== null &&
+    (!world.viewport || Math.abs(world.viewport.zoom - localVpZoom) >= 0.001)
+      ? localVpZoom
+      : world.viewport?.zoom || 1.0;
   const vpRotation = world.viewport?.rotation || 0;
 
   const handleGridSave = async () => {
@@ -68,20 +78,6 @@ export const ConfigurationSidebar: React.FC = () => {
     setLocalGridVisible(nextVisible);
     saveGridConfig(gridX, gridY, undefined, undefined, nextVisible, gridColor);
   };
-
-  useEffect(() => {
-    if (world.viewport) {
-      if (localVpX !== null && Math.abs(world.viewport.x - localVpX) < 0.001) {
-        setLocalVpX(null);
-      }
-      if (localVpY !== null && Math.abs(world.viewport.y - localVpY) < 0.001) {
-        setLocalVpY(null);
-      }
-      if (localVpZoom !== null && Math.abs(world.viewport.zoom - localVpZoom) < 0.001) {
-        setLocalVpZoom(null);
-      }
-    }
-  }, [world.viewport, localVpX, localVpY, localVpZoom]);
 
   const handleViewportSave = async () => {
     try {

@@ -62,7 +62,8 @@ test.describe('Tactical Cover Integration', () => {
       const win = window as unknown as E2EWindow;
 
       win.WebSocket = function (url: string) {
-        const instance = new (MockWebSocketClass as any)(url);
+        const Ctor = MockWebSocketClass as unknown as new (u: string) => MockWebSocket;
+        const instance = new Ctor(url);
         win.mockWs = instance;
 
         setTimeout(() => {
@@ -72,26 +73,26 @@ test.describe('Tactical Cover Integration', () => {
             world: {
               scene: 'VIEWING',
               fps: 60,
-              selection: { type: 'NONE', id: null } as any,
-            } as any,
+              selection: { type: 'NONE', id: null },
+            } as unknown as SystemState['world'],
             tokens: [
               { id: 1, world_x: 50, world_y: 50, name: 'Attacker', type: 'PC' },
               { id: 2, world_x: 100, world_y: 100, name: 'Target', type: 'NPC' },
-            ] as any,
+            ] as unknown as SystemState['tokens'],
             config: {
               proj_res: [1000, 750],
               projector_ppi: 96.0,
               current_map_path: 'tactical_map.svg',
               map_width: 800,
               map_height: 600,
-            } as any,
+            } as unknown as SystemState['config'],
             tactical_timestamp: 1,
           };
           instance.triggerMessage(JSON.stringify(initialData));
         }, 100);
 
         return instance;
-      } as any;
+      } as unknown as typeof WebSocket;
       Object.assign(win.WebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
     }, MockWebSocket.toString());
   });
@@ -119,7 +120,7 @@ test.describe('Tactical Cover Integration', () => {
         world: {
           scene: 'VIEWING',
           fps: 60,
-          selection: { type: 'TOKEN', id: '1' } as any,
+          selection: { type: 'TOKEN', id: '1' },
           tactical_bonuses: {
             '2': {
               ac_bonus: 2,
@@ -133,16 +134,16 @@ test.describe('Tactical Cover Integration', () => {
               segments: [{ start_idx: 0, end_idx: 1, status: 0 }],
             },
           },
-        } as any,
+        } as unknown as SystemState['world'],
         tokens: [
           { id: 1, world_x: 50, world_y: 50, name: 'Attacker', type: 'PC' },
           { id: 2, world_x: 100, world_y: 100, name: 'Target', type: 'NPC' },
-        ] as any,
+        ] as unknown as SystemState['tokens'],
         config: {
           proj_res: [1000, 750],
           projector_ppi: 96.0,
           current_map_path: 'tactical_map.svg',
-        } as any,
+        } as unknown as SystemState['config'],
         tactical_timestamp: 2,
       };
       win.mockWs?.triggerMessage(JSON.stringify(data));

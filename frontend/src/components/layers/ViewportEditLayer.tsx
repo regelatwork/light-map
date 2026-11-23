@@ -42,24 +42,22 @@ export const ViewportEditLayer: React.FC = () => {
     [world.viewport]
   );
 
-  // Clear optimistic state when world.viewport updates to match
-  useEffect(() => {
-    if (optimisticVp && world.viewport) {
-      const dx = Math.abs(world.viewport.x - optimisticVp.x);
-      const dy = Math.abs(world.viewport.y - optimisticVp.y);
-      const dz = Math.abs(world.viewport.zoom - optimisticVp.zoom);
-      const dr = Math.abs((world.viewport.rotation || 0) - (optimisticVp.rotation || 0));
-      if (dx < 0.001 && dy < 0.001 && dz < 0.001 && dr < 0.001) {
-        setOptimisticVp(null);
-      }
-    }
-  }, [world.viewport, optimisticVp]);
-
   const displayedVp = React.useMemo(() => {
     if (interactionMode !== 'IDLE') return dragState;
-    if (optimisticVp) return optimisticVp;
+    if (optimisticVp) {
+      if (world.viewport) {
+        const dx = Math.abs(world.viewport.x - optimisticVp.x);
+        const dy = Math.abs(world.viewport.y - optimisticVp.y);
+        const dz = Math.abs(world.viewport.zoom - optimisticVp.zoom);
+        const dr = Math.abs((world.viewport.rotation || 0) - (optimisticVp.rotation || 0));
+        if (dx < 0.001 && dy < 0.001 && dz < 0.001 && dr < 0.001) {
+          return currentVp;
+        }
+      }
+      return optimisticVp;
+    }
     return currentVp;
-  }, [interactionMode, dragState, optimisticVp, currentVp]);
+  }, [interactionMode, dragState, optimisticVp, world.viewport, currentVp]);
   const safeZoom = Math.max(0.001, displayedVp.zoom || 1.0);
 
   // Use same defaults as SchematicCanvas for consistency

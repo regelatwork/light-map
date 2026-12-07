@@ -1,0 +1,5 @@
+# Exclude skill files that require YAML frontmatter (mdformat without
+# mdformat-frontmatter rewrites '---' blocks into thematic breaks/headings).
+exclude = [
+    ".agents/skills/*/SKILL.md",
+]

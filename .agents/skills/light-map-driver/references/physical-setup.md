@@ -11,11 +11,11 @@ Before starting the automation, ensure the user has the table ready.
 
 Physical tokens can be hard to detect if the projector is throwing a bright white light on them.
 
-1. **Initial Wait:** Wait 5-10 seconds for the application and camera pipeline to initialize.
-1. **Menu Trigger:** Open the `TRIGGER_MENU` (Action). This provides a dark background which significantly improves ArUco contrast for the camera.
-1. **Stabilization Time:** Keep the menu open for at least 5-10 seconds.
+1. **Initial Wait:** Wait 5-10 seconds for the application and camera pipeline to initialize (`GET /health`).
+1. **Menu Trigger:** Open the menu with `POST /input/action?action=TRIGGER_MENU`. This provides a dark background which significantly improves ArUco contrast for the camera.
+1. **Stabilization Time:** Keep the menu open for at least 5-10 seconds, then close it with `POST /menu/interact?index=0` (`< Close`).
 1. **Coordinate Query:** Use `GET /state/tokens` to find the actual `world_x, world_y` of the physical tokens.
-1. **Dynamic Pointing:** Point at the *detected* coordinates, not hardcoded ones.
+1. **Dynamic Pointing:** Point at the *detected* coordinates (`POST /input/hands/world`), not hardcoded ones.
 
 ## Observation Guidelines
 

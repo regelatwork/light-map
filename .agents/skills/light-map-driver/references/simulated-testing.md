@@ -13,17 +13,25 @@ The `DwellTracker` requires a gesture (e.g., `Pointing`) to stay on a target for
 **Script Pattern:**
 
 ```python
-for _ in range(10): # 5 seconds at 0.5s intervals
-    httpx.post(f"{base_url}/input/hands/world", json=[{
-        "world_x": wx, "world_y": wy, 
-        "gesture": "Pointing",
-        "unit_direction": {"x": 0, "y": 0, "z": 0} # No virtual offset
-    }])
+for _ in range(10):  # 5 seconds at 0.5s intervals
+    httpx.post(
+        f"{base_url}/input/hands/world",
+        json=[
+            {
+                "world_x": wx,
+                "world_y": wy,
+                "gesture": "Pointing",
+            }
+        ],
+    )
     time.sleep(0.5)
 ```
+
+Alternatively, to toggle exclusive vision directly without simulating dwell, use `POST /actions/exclusive-vision` with `{"token_id": "<id>"}` (or `{"token_id": null}` to exit).
 
 ## Logic Verification
 
 1. **Log Level:** Start the app with `--log-level DEBUG`.
-1. **API Logs:** Fetch `GET /state/logs` and grep for `[ExclusiveVision]` or `[TacticalOverlay]`.
-1. **State Check:** Query `GET /state/tactical_bonuses` to verify the calculated (AC, Reflex) tuples.
+1. **API Logs:** Fetch `GET /state/logs` and check for `ExclusiveVisionScene` entries.
+1. **State Check:** Query `GET /tactical/cover` to verify the calculated `ac_bonus` and `reflex_bonus` values.
+1. **Shutdown:** Gracefully stop the app with `POST /input/action?action=QUIT`.

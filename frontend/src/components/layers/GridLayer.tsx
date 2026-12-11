@@ -12,7 +12,7 @@ const SCALE_DISTANCES = [2, 5, 10, 20, 50];
 export const GridLayer: React.FC = () => {
   const { world, grid_spacing_svg, grid_origin_svg_x, grid_origin_svg_y, isConnected } =
     useSystemState();
-  const { screenToWorld } = useCanvas();
+  const { screenToWorld, svgToWorld, viewBox } = useCanvas();
   const { activeMode } = useCalibration();
   const isGridEditMode = activeMode === CalibrationMode.GRID;
   const groupRef = React.useRef<SVGGElement>(null);
@@ -137,89 +137,141 @@ export const GridLayer: React.FC = () => {
 
   const gridElements: React.ReactNode[] = [];
 
+  // Transform viewBox corners into world space so the grid always covers the viewport
+  // regardless of distance from the grid origin or canvas rotation.
+  const corners = [
+    svgToWorld(viewBox.x, viewBox.y),
+    svgToWorld(viewBox.x + viewBox.w, viewBox.y),
+    svgToWorld(viewBox.x, viewBox.y + viewBox.h),
+    svgToWorld(viewBox.x + viewBox.w, viewBox.y + viewBox.h),
+  ];
+
   if (gridType === GridType.SQUARE) {
-    const numLines = 100; // Increased for better coverage on large maps
-    const half = Math.floor(numLines / 2);
+    const minX = Math.min(...corners.map((c) => c.x));
+    const maxX = Math.max(...corners.map((c) => c.x));
+    const minY = Math.min(...corners.map((c) => c.y));
+    const maxY = Math.max(...corners.map((c) => c.y));
 
-    // Vertical lines
-    for (let i = -half; i <= half; i++) {
-      const x = displayedOrigin.x + i * displayedSpacing;
-      gridElements.push(
-        <line
-          key={`v-${i}`}
-          x1={x}
-          y1={displayedOrigin.y - half * displayedSpacing}
-          x2={x}
-          y2={displayedOrigin.y + half * displayedSpacing}
-          stroke="#3b82f6"
-          strokeOpacity={0.3}
-          strokeWidth="1"
-        />
-      );
-    }
+    const startI = Math.floor((minX - displayedOrigin.x) / displayedSpacing) - 1;
+    const endI = Math.ceil((maxX - displayedOrigin.x) / displayedSpacing) + 1;
+    const startJ = Math.floor((minY - displayedOrigin.y) / displayedSpacing) - 1;
+    const endJ = Math.ceil((maxY - displayedOrigin.y) / displayedSpacing) + 1;
 
-    // Horizontal lines
-    for (let i = -half; i <= half; i++) {
-      const y = displayedOrigin.y + i * displayedSpacing;
-      gridElements.push(
-        <line
-          key={`h-${i}`}
-          x1={displayedOrigin.x - half * displayedSpacing}
-          y1={y}
-          x2={displayedOrigin.x + half * displayedSpacing}
-          y2={y}
-          stroke="#3b82f6"
-          strokeOpacity={0.3}
-          strokeWidth="1"
-        />
-      );
+    if (endI - startI <= 500 && endJ - startJ <= 500) {
+      const y1 = displayedOrigin.y + startJ * displayedSpacing;
+      const y2 = displayedOrigin.y + endJ * displayedSpacing;
+      const x1 = displayedOrigin.x + startI * displayedSpacing;
+      const x2 = displayedOrigin.x + endI * displayedSpacing;
+
+      // Vertical lines
+      for (let i = startI; i <= endI; i++) {
+        const x = displayedOrigin.x + i * displayedSpacing;
+        gridElements.push(
+          <line
+            key={`v-${i}`}
+            x1={x}
+            y1={y1}
+            x2={x}
+            y2={y2}
+            stroke="#3b82f6"
+            strokeOpacity={0.3}
+            strokeWidth="1"
+          />
+        );
+      }
+
+      // Horizontal lines
+      for (let j = startJ; j <= endJ; j++) {
+        const y = displayedOrigin.y + j * displayedSpacing;
+        gridElements.push(
+          <line
+            key={`h-${j}`}
+            x1={x1}
+            y1={y}
+            x2={x2}
+            y2={y}
+            stroke="#3b82f6"
+            strokeOpacity={0.3}
+            strokeWidth="1"
+          />
+        );
+      }
     }
   } else {
     // Hex Grid - Optimized with a single path
-    const hexSize = displayedSpacing / Math.sqrt(3);
+    const sqrt3 = Math.sqrt(3);
+    const hexSize = displayedSpacing / sqrt3;
     const isPointy = gridType === GridType.HEX_POINTY;
 
-    // Draw 3 segments per hex to create a mesh without duplicates
-    // Standard axial coordinate system
-    const numHex = 25;
-    const pathSegments: string[] = [];
+    // Convert viewport corners into axial hex coordinates (affine transform,
+    // so extrema occur at the corners) and pad by 2 cells.
+    let minQ = Infinity;
+    let maxQ = -Infinity;
+    let minR = Infinity;
+    let maxR = -Infinity;
 
-    for (let q = -numHex; q <= numHex; q++) {
-      for (let r = -numHex; r <= numHex; r++) {
-        let cx, cy;
-        if (isPointy) {
-          cx = hexSize * Math.sqrt(3) * (q + r / 2);
-          cy = hexSize * 1.5 * r;
-        } else {
-          cx = hexSize * 1.5 * q;
-          cy = hexSize * Math.sqrt(3) * (r + q / 2);
-        }
+    for (const c of corners) {
+      const dx = c.x - displayedOrigin.x;
+      const dy = c.y - displayedOrigin.y;
+      const q = isPointy
+        ? ((sqrt3 / 3) * dx - (1 / 3) * dy) / hexSize
+        : ((2 / 3) * dx) / hexSize;
+      const r = isPointy
+        ? ((2 / 3) * dy) / hexSize
+        : ((-1 / 3) * dx + (sqrt3 / 3) * dy) / hexSize;
+      if (q < minQ) minQ = q;
+      if (q > maxQ) maxQ = q;
+      if (r < minR) minR = r;
+      if (r > maxR) maxR = r;
+    }
 
-        const wx = displayedOrigin.x + cx;
-        const wy = displayedOrigin.y + cy;
+    const startQ = Math.floor(minQ) - 2;
+    const endQ = Math.ceil(maxQ) + 2;
+    const startR = Math.floor(minR) - 2;
+    const endR = Math.ceil(maxR) + 2;
 
-        // Draw segments (first 3 segments of each hex to avoid overlaps)
-        for (let i = 0; i < 3; i++) {
-          const angle1 = ((60 * i + (isPointy ? 30 : 0)) * Math.PI) / 180;
-          const angle2 = ((60 * (i + 1) + (isPointy ? 30 : 0)) * Math.PI) / 180;
-          const x1 = wx + hexSize * Math.cos(angle1);
-          const y1 = wy + hexSize * Math.sin(angle1);
-          const x2 = wx + hexSize * Math.cos(angle2);
-          const y2 = wy + hexSize * Math.sin(angle2);
-          pathSegments.push(`M ${x1} ${y1} L ${x2} ${y2}`);
+    if ((endQ - startQ + 1) * (endR - startR + 1) <= 10000) {
+      // Draw 3 segments per hex to create a mesh without duplicates
+      // Standard axial coordinate system
+      const pathSegments: string[] = [];
+
+      for (let q = startQ; q <= endQ; q++) {
+        for (let r = startR; r <= endR; r++) {
+          let cx, cy;
+          if (isPointy) {
+            cx = hexSize * sqrt3 * (q + r / 2);
+            cy = hexSize * 1.5 * r;
+          } else {
+            cx = hexSize * 1.5 * q;
+            cy = hexSize * sqrt3 * (r + q / 2);
+          }
+
+          const wx = displayedOrigin.x + cx;
+          const wy = displayedOrigin.y + cy;
+
+          // Draw segments (first 3 segments of each hex to avoid overlaps)
+          for (let i = 0; i < 3; i++) {
+            const angle1 = ((60 * i + (isPointy ? 30 : 0)) * Math.PI) / 180;
+            const angle2 = ((60 * (i + 1) + (isPointy ? 30 : 0)) * Math.PI) / 180;
+            const x1 = wx + hexSize * Math.cos(angle1);
+            const y1 = wy + hexSize * Math.sin(angle1);
+            const x2 = wx + hexSize * Math.cos(angle2);
+            const y2 = wy + hexSize * Math.sin(angle2);
+            pathSegments.push(`M ${x1} ${y1} L ${x2} ${y2}`);
+          }
         }
       }
+      gridElements.push(
+        <path
+          key="hex-mesh"
+          d={pathSegments.join(' ')}
+          stroke="#3b82f6"
+          strokeOpacity={0.3}
+          strokeWidth="1"
+          fill="none"
+        />
+      );
     }
-    gridElements.push(
-      <path
-        key="hex-mesh"
-        d={pathSegments.join(' ')}
-        stroke="#3b82f6"
-        strokeOpacity={0.3}
-        strokeWidth="1"
-        fill="none"
-      />
-    );
   }
 
   return (

@@ -92,6 +92,12 @@ class MapGridLayer(Layer):
         inv_cos = math.cos(-angle_rad)
         inv_sin = math.sin(-angle_rad)
 
+        hex_geo = None
+        if grid.type != GridType.SQUARE:
+            hex_geo = (
+                PointyTopHex(spacing) if grid.type == GridType.HEX_POINTY else FlatTopHex(spacing)
+            )
+
         corners = [(0, 0), (self.width, 0), (0, self.height), (self.width, self.height)]
         min_i, max_i = float("inf"), float("-inf")
         min_j, max_j = float("inf"), float("-inf")
@@ -107,17 +113,21 @@ class MapGridLayer(Layer):
             wx_c = crx + cx
             wy_c = cry + cy
 
-            # Distance from grid origin in grid units
-            i = (wx_c - wx_scaled) / spacing
-            j = (wy_c - wy_scaled) / spacing
+            # Distance from grid origin in grid units (axial coords for hex grids)
+            if hex_geo is not None:
+                i, j = hex_geo.from_pixel(wx_c - wx_scaled, wy_c - wy_scaled)
+            else:
+                i = (wx_c - wx_scaled) / spacing
+                j = (wy_c - wy_scaled) / spacing
 
             min_i, max_i = min(min_i, i), max(max_i, i)
             min_j, max_j = min(min_j, j), max(max_j, j)
 
-        start_i = int(math.floor(min_i))
-        end_i = int(math.ceil(max_i))
-        start_j = int(math.floor(min_j))
-        end_j = int(math.ceil(max_j))
+        pad = 2 if hex_geo is not None else 0
+        start_i = int(math.floor(min_i)) - pad
+        end_i = int(math.ceil(max_i)) + pad
+        start_j = int(math.floor(min_j)) - pad
+        end_j = int(math.ceil(max_j)) + pad
 
         # Security limit to avoid hang if spacing is very small but > 1.0
         if (end_i - start_i + 1) * (end_j - start_j + 1) > 10000:
@@ -148,9 +158,7 @@ class MapGridLayer(Layer):
                     cv2.line(buffer, (x, y - cross_size), (x, y + cross_size), grid_color, 1)
         else:
             # Hex Grid
-            hex_geo = (
-                PointyTopHex(spacing) if grid.type == GridType.HEX_POINTY else FlatTopHex(spacing)
-            )
+            assert hex_geo is not None
 
             # Offset center for vertices
             v_offsets = []
@@ -166,8 +174,6 @@ class MapGridLayer(Layer):
 
             for i in range(start_i, end_i + 1):
                 for j in range(start_j, end_j + 1):
-                    # Bounding box coordinates from start_i/end_i are for square grid,
-                    # but they cover the screen area sufficiently for axial coords too.
                     rel_x, rel_y = hex_geo.to_pixel(i, j)
 
                     # Rotate center

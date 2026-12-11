@@ -10,6 +10,7 @@ interface CanvasContextType {
   ) => { x: number; y: number } | null;
   worldToSVG: (x: number, y: number) => { x: number; y: number };
   svgToWorld: (x: number, y: number) => { x: number; y: number };
+  viewBox: { x: number; y: number; w: number; h: number };
 }
 
 const CanvasContext = createContext<CanvasContextType | null>(null);
@@ -80,7 +81,7 @@ export const CanvasProvider: React.FC<CanvasProviderProps> = ({
   );
 
   return (
-    <CanvasContext.Provider value={{ screenToWorld, worldToSVG, svgToWorld }}>
+    <CanvasContext.Provider value={{ screenToWorld, worldToSVG, svgToWorld, viewBox }}>
       {children}
     </CanvasContext.Provider>
   );

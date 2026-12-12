@@ -46,7 +46,15 @@ def run_calibrate(args):
         logger.info("Camera matrix:\n%s", camera_matrix)
         logger.info("Distortion coefficients:\n%s", distortion_coefficients)
 
-        output_file = storage.get_data_path("camera_calibration.npz")
+        camera_side = getattr(args, "camera", "default") or "default"
+        if camera_side == "left":
+            filename = "camera_left_calibration.npz"
+        elif camera_side == "right":
+            filename = "camera_right_calibration.npz"
+        else:
+            filename = "camera_calibration.npz"
+
+        output_file = storage.get_data_path(filename)
         save_camera_calibration(camera_matrix, distortion_coefficients, output_file=output_file)
         logger.info("Calibration saved to %s", output_file)
 

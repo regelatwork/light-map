@@ -23,6 +23,14 @@ def test_generate_stereo_calibration_pattern_dimensions_and_metadata():
     grid_ids = [m["id"] for m in grid_markers]
     assert grid_ids == list(range(42, 50))
 
+    # Verify surface-level (Z=0) grid markers span across the display perimeter
+    g_xs = [m["center"][0] for m in grid_markers]
+    g_ys = [m["center"][1] for m in grid_markers]
+    grid_width_coverage = (max(g_xs) - min(g_xs)) / width
+    grid_height_coverage = (max(g_ys) - min(g_ys)) / height
+    assert grid_width_coverage >= 0.75, f"Grid width coverage {grid_width_coverage:.2f} too low"
+    assert grid_height_coverage >= 0.75, f"Grid height coverage {grid_height_coverage:.2f} too low"
+
     # Verify ruler targets (IDs 40 & 41)
     ruler = params["ruler_targets"]
     assert ruler["distance_mm"] == 100.0
@@ -280,3 +288,134 @@ def test_stereo_calibration_scene_solve_pnp_reconstruction():
     assert "roi_left" in result
     assert "roi_right" in result
     assert len(result["t_stereo"]) == 3
+
+
+def test_stereo_calibration_scene_loads_dedicated_right_intrinsics(tmp_path):
+    """Verify StereoCalibrationScene loads camera_right_calibration.npz when present instead of copying K_L."""
+    from unittest.mock import MagicMock
+
+    k_right_expected = np.array(
+        [[1520.0, 0.0, 975.0], [0.0, 1515.0, 530.0], [0.0, 0.0, 1.0]], dtype=np.float32
+    )
+    dist_right_expected = np.array([-0.12, 0.04, 0.001, -0.002, 0.01], dtype=np.float32)
+    right_npz = tmp_path / "camera_right_calibration.npz"
+    np.savez(
+        right_npz,
+        camera_matrix=k_right_expected,
+        distortion_coefficients=dist_right_expected,
+    )
+
+    mock_storage = MagicMock()
+    mock_storage.get_data_path.side_effect = lambda name: str(tmp_path / name)
+
+    mock_context = MagicMock()
+    mock_context.app_config = AppConfig(
+        width=1920,
+        height=1080,
+        projector_matrix=np.eye(3),
+        projector_ppi=96.0,
+        camera_resolution=(1920, 1080),
+        storage_manager=mock_storage,
+    )
+    mock_context.app_config.camera_matrix = np.array(
+        [[1450.0, 0.0, 960.0], [0.0, 1450.0, 540.0], [0.0, 0.0, 1.0]], dtype=np.float32
+    )
+    mock_context.app_config.distortion_coefficients = np.zeros(5, dtype=np.float32)
+    mock_context.app_config.rotation_vector = np.array([0.28, 0.01, -0.01], dtype=np.float32)
+    mock_context.app_config.translation_vector = np.array(
+        [-360.0, -220.0, 1350.0], dtype=np.float32
+    )
+    mock_context.state = WorldState()
+
+    scene = StereoCalibrationScene(mock_context)
+    scene.on_enter()
+
+    cl_40 = np.array([[950, 600], [970, 600], [970, 620], [950, 620]], dtype=np.float32)
+    cl_41 = np.array([[1050, 600], [1070, 600], [1070, 620], [1050, 620]], dtype=np.float32)
+    cl_0 = np.array([[600, 350], [620, 350], [620, 370], [600, 370]], dtype=np.float32)
+    cl_1 = np.array([[1350, 350], [1370, 350], [1370, 370], [1350, 370]], dtype=np.float32)
+
+    cr_40 = cl_40 + np.array([160, 10], dtype=np.float32)
+    cr_41 = cl_41 + np.array([160, 10], dtype=np.float32)
+    cr_0 = cl_0 + np.array([160, 10], dtype=np.float32)
+    cr_1 = cl_1 + np.array([160, 10], dtype=np.float32)
+
+    mock_context.raw_aruco = {
+        "ids": [40, 41, 0, 1],
+        "corners": [cl_40, cl_41, cl_0, cl_1],
+        "corners_right_dict": {
+            40: cr_40.tolist(),
+            41: cr_41.tolist(),
+            0: cr_0.tolist(),
+            1: cr_1.tolist(),
+        },
+    }
+
+    result = scene._solve_stereo_calibration()
+    assert np.allclose(result["camera_right_intrinsics"], k_right_expected)
+    assert np.allclose(result["camera_right_dist"], dist_right_expected)
+
+
+def test_stereo_calibration_scene_scales_4608_right_intrinsics(tmp_path):
+    """Verify 4608px right intrinsics are scaled to active camera_resolution."""
+    from unittest.mock import MagicMock
+
+    k_right_4608 = np.array(
+        [[3600.0, 0.0, 2304.0], [0.0, 3600.0, 1296.0], [0.0, 0.0, 1.0]], dtype=np.float32
+    )
+    dist_right = np.array([-0.1, 0.02, 0.0, 0.0, 0.0], dtype=np.float32)
+    np.savez(
+        tmp_path / "camera_right_calibration.npz",
+        camera_matrix=k_right_4608,
+        distortion_coefficients=dist_right,
+    )
+
+    mock_storage = MagicMock()
+    mock_storage.get_data_path.side_effect = lambda name: str(tmp_path / name)
+
+    mock_context = MagicMock()
+    mock_context.app_config = AppConfig(
+        width=1920,
+        height=1080,
+        projector_matrix=np.eye(3),
+        projector_ppi=96.0,
+        camera_resolution=(1920, 1080),
+        storage_manager=mock_storage,
+    )
+    mock_context.app_config.camera_matrix = np.array(
+        [[1450.0, 0.0, 960.0], [0.0, 1450.0, 540.0], [0.0, 0.0, 1.0]], dtype=np.float32
+    )
+    mock_context.app_config.distortion_coefficients = np.zeros(5, dtype=np.float32)
+    mock_context.app_config.rotation_vector = np.array([0.28, 0.01, -0.01], dtype=np.float32)
+    mock_context.app_config.translation_vector = np.array(
+        [-360.0, -220.0, 1350.0], dtype=np.float32
+    )
+    mock_context.state = WorldState()
+
+    scene = StereoCalibrationScene(mock_context)
+    scene.on_enter()
+
+    cl_40 = np.array([[950, 600], [970, 600], [970, 620], [950, 620]], dtype=np.float32)
+    cl_41 = np.array([[1050, 600], [1070, 600], [1070, 620], [1050, 620]], dtype=np.float32)
+    cl_0 = np.array([[600, 350], [620, 350], [620, 370], [600, 370]], dtype=np.float32)
+    cl_1 = np.array([[1350, 350], [1370, 350], [1370, 370], [1350, 370]], dtype=np.float32)
+
+    mock_context.raw_aruco = {
+        "ids": [40, 41, 0, 1],
+        "corners": [cl_40, cl_41, cl_0, cl_1],
+        "corners_right_dict": {
+            40: (cl_40 + np.array([160, 10], dtype=np.float32)).tolist(),
+            41: (cl_41 + np.array([160, 10], dtype=np.float32)).tolist(),
+            0: (cl_0 + np.array([160, 10], dtype=np.float32)).tolist(),
+            1: (cl_1 + np.array([160, 10], dtype=np.float32)).tolist(),
+        },
+    }
+
+    result = scene._solve_stereo_calibration()
+    scale = 1920.0 / 4608.0
+    expected_k = k_right_4608.copy()
+    expected_k[0, 0] *= scale
+    expected_k[0, 2] *= scale
+    expected_k[1, 1] *= scale
+    expected_k[1, 2] *= scale
+    assert np.allclose(result["camera_right_intrinsics"], expected_k)

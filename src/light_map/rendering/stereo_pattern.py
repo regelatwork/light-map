@@ -45,81 +45,79 @@ def generate_stereo_calibration_pattern(
     # Dark framing border
     cv2.rectangle(img, (4, 4), (width - 5, height - 5), (60, 60, 60), 2)
 
-    # 2. Center 2x4 Grid of ArUco Markers (IDs 42-49)
-    # Spacing: 40mm between centers horizontally and vertically
+    # 2. Full-Perimeter Surface-Level ArUco Markers (IDs 42-49, Z=0)
+    # Spread around the display perimeter (3 top, 2 mid-sides, 3 bottom) to maximize
+    # planar lever arm and eliminate edge/corner extrapolation errors during stereo solve,
+    # while staying clear of the 4 elevated corner token targets (IDs 0-3) and top instructions.
     aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
-    grid_spacing_px = int(40.0 * scale)
-    marker_size = max(20, int(24.0 * scale))  # Leaves 16mm spacing (8mm quiet zone)
+    marker_size = max(20, int(24.0 * scale))  # 24mm physical marker size
 
     cx = width // 2
-    cy = height // 2 - int(25.0 * scale)
+    cy = height // 2
+
+    y_top_grid = max(marker_size // 2 + 65, int(height * 0.10))
+    y_bot_grid = min(height - marker_size // 2 - 28, int(height * 0.90))
+    x_left_grid = max(marker_size // 2 + 16, int(width * 0.06))
+    x_right_grid = min(width - marker_size // 2 - 16, int(width * 0.94))
+    x_mid_left = int(width * 0.28)
+    x_mid_right = int(width * 0.72)
+
+    grid_positions = [
+        (42, x_mid_left, y_top_grid),
+        (43, cx, y_top_grid),
+        (44, x_mid_right, y_top_grid),
+        (45, x_left_grid, cy),
+        (46, x_right_grid, cy),
+        (47, x_mid_left, y_bot_grid),
+        (48, cx, y_bot_grid),
+        (49, x_mid_right, y_bot_grid),
+    ]
 
     grid_markers_meta = []
-    # Grid layout: Row 0 (42, 43, 44, 45), Row 1 (46, 47, 48, 49)
-    # ox = (j - 1.5) * 40mm, oy = (i - 0.5) * 40mm
-    for i in range(2):
-        for j in range(4):
-            mid = 42 + 4 * i + j
-            ox_mm = (j - 1.5) * 40.0
-            oy_mm = (i - 0.5) * 40.0
-            mx = int(cx + ox_mm * scale)
-            my = int(cy + oy_mm * scale)
+    for mid, mx, my in grid_positions:
+        ox_mm = (mx - cx) / scale
+        oy_mm = (my - cy) / scale
 
-            # Generate marker bits
-            marker_raw = cv2.aruco.generateImageMarker(aruco_dict, mid, marker_size)
-            marker_bgr = cv2.cvtColor(marker_raw, cv2.COLOR_GRAY2BGR)
+        # Generate marker bits
+        marker_raw = cv2.aruco.generateImageMarker(aruco_dict, mid, marker_size)
+        marker_bgr = cv2.cvtColor(marker_raw, cv2.COLOR_GRAY2BGR)
 
-            x1 = mx - marker_size // 2
-            y1 = my - marker_size // 2
-            x2 = x1 + marker_size
-            y2 = y1 + marker_size
+        x1 = mx - marker_size // 2
+        y1 = my - marker_size // 2
+        x2 = x1 + marker_size
+        y2 = y1 + marker_size
 
-            # Paste into canvas
-            if 0 <= x1 and x2 <= width and 0 <= y1 and y2 <= height:
-                img[y1:y2, x1:x2] = marker_bgr
+        # Paste into canvas
+        if 0 <= x1 and x2 <= width and 0 <= y1 and y2 <= height:
+            img[y1:y2, x1:x2] = marker_bgr
 
-            # Label below marker
-            label = f"ID {mid}"
-            (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)
-            cv2.putText(
-                img,
-                label,
-                (mx - tw // 2, y2 + th + 4),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.35,
-                (40, 40, 40),
-                1,
-                cv2.LINE_AA,
-            )
+        # Label below marker
+        label = f"ID {mid}"
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)
+        cv2.putText(
+            img,
+            label,
+            (mx - tw // 2, y2 + th + 4),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.35,
+            (40, 40, 40),
+            1,
+            cv2.LINE_AA,
+        )
 
-            grid_markers_meta.append(
-                {
-                    "id": mid,
-                    "center": (mx, my),
-                    "size_px": marker_size,
-                    "x_mm": ox_mm,
-                    "y_mm": oy_mm,
-                }
-            )
-
-    # Header above grid
-    grid_title = "PROJECTED CALIBRATION GRID (IDs 42-49, 40mm SPAN, Z=0)"
-    (gtw, gth), _ = cv2.getTextSize(grid_title, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
-    grid_top_y = cy - int(0.5 * grid_spacing_px) - marker_size // 2 - 16
-    cv2.putText(
-        img,
-        grid_title,
-        (cx - gtw // 2, grid_top_y),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.45,
-        (50, 50, 50),
-        1,
-        cv2.LINE_AA,
-    )
+        grid_markers_meta.append(
+            {
+                "id": mid,
+                "center": (mx, my),
+                "size_px": marker_size,
+                "x_mm": ox_mm,
+                "y_mm": oy_mm,
+            }
+        )
 
     # 3. Physical PPI Ruler Sheet Guide (IDs 40 & 41)
-    # Positioned below the grid
-    ruler_cy = cy + int(85.0 * scale)
+    # Centered on the canvas now that the perimeter markers surround it
+    ruler_cy = cy
     ruler_dist_px = int(100.0 * scale)
     m40_x = cx - ruler_dist_px // 2
     m41_x = cx + ruler_dist_px // 2

@@ -611,6 +611,13 @@ def main():
         help="Directory containing calibration images",
         default="./images",
     )
+    calibrate_parser.add_argument(
+        "--camera",
+        type=str,
+        choices=["default", "left", "right"],
+        default="default",
+        help="Target camera calibration file (default: camera_calibration.npz; left/right: camera_{side}_calibration.npz)",
+    )
 
     # 'projector-calibrate' command
     proj_calibrate_parser = subparsers.add_parser(

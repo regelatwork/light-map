@@ -110,3 +110,35 @@ def test_calibrate_camera_no_corners(mock_cv2):
     # Test & Verify
     with pytest.raises(RuntimeError, match="No chessboard corners found"):
         calibrate_camera_from_images(paths)
+
+
+def test_run_calibrate_saves_right_camera_file(tmp_path):
+    """Verify run_calibrate with camera='right' writes camera_right_calibration.npz."""
+    from types import SimpleNamespace
+
+    from light_map.calibration.cli import run_calibrate
+
+    img_dir = tmp_path / "images_right"
+    img_dir.mkdir()
+    (img_dir / "img1.jpg").write_text("dummy")
+
+    expected_k = np.eye(3, dtype=np.float32)
+    expected_dist = np.zeros(5, dtype=np.float32)
+
+    args = SimpleNamespace(
+        base_dir=str(tmp_path / "data"),
+        image_dir=str(img_dir),
+        camera="right",
+    )
+
+    with (
+        patch("light_map.calibration.cli.setup_logging"),
+        patch(
+            "light_map.calibration.cli.calibrate_camera_from_images",
+            return_value=(expected_k, expected_dist),
+        ),
+    ):
+        run_calibrate(args)
+
+    expected_path = tmp_path / "data" / "data" / "camera_right_calibration.npz"
+    assert expected_path.exists()

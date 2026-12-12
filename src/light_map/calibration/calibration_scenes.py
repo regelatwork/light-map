@@ -524,6 +524,37 @@ class StereoCalibrationScene(Scene):
         else:
             self._execute_solve()
 
+    @staticmethod
+    def _load_intrinsics_npz(path: str, cam_w: int) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """Loads (K, dist) from an .npz file and scales K to active camera width if needed."""
+        if not path or not os.path.exists(path):
+            return None, None
+        with np.load(path) as idata:
+            K_raw = None
+            for k_key in ("camera_matrix", "mtx", "K"):
+                if k_key in idata:
+                    K_raw = idata[k_key]
+                    break
+            dist = None
+            for d_key in ("distortion_coefficients", "dist_coeffs", "dist"):
+                if d_key in idata:
+                    dist = idata[d_key]
+                    break
+
+        if K_raw is None:
+            return None, dist
+
+        if K_raw[0, 2] > 1500 and cam_w != 4608:
+            scale = cam_w / 4608.0
+            K_scaled = K_raw.copy()
+            K_scaled[0, 0] *= scale
+            K_scaled[0, 2] *= scale
+            K_scaled[1, 1] *= scale
+            K_scaled[1, 2] *= scale
+            return K_scaled, dist
+
+        return K_raw, dist
+
     def _solve_stereo_calibration(self) -> dict[str, Any]:
         """Solves dual-camera stereo extrinsics using observed marker correspondences."""
         raw_aruco = getattr(self.context, "raw_aruco", None) or {}
@@ -552,34 +583,27 @@ class StereoCalibrationScene(Scene):
         rvec_L = getattr(app_config, "rotation_vector", None)
         tvec_L = getattr(app_config, "translation_vector", None)
 
+        cam_res = getattr(app_config, "camera_resolution", None)
+        cam_w = cam_res[0] if (cam_res and cam_res[0] > 0) else 4608
+        storage = getattr(app_config, "storage_manager", None)
+
         if K_L is None or rvec_L is None or tvec_L is None:
-            storage = getattr(app_config, "storage_manager", None)
             if storage:
-                int_path = storage.get_data_path("camera_calibration.npz")
+                if K_L is None:
+                    for fname in ("camera_left_calibration.npz", "camera_calibration.npz"):
+                        K_loaded, dist_loaded = self._load_intrinsics_npz(
+                            storage.get_data_path(fname), cam_w
+                        )
+                        if K_loaded is not None:
+                            K_L = K_loaded
+                            if dist_L is None:
+                                dist_L = dist_loaded
+                            break
                 ext_path = storage.get_data_path("camera_extrinsics.npz")
-                if os.path.exists(int_path) and os.path.exists(ext_path):
-                    idata = np.load(int_path)
-                    K_raw = idata.get("camera_matrix", idata.get("mtx"))
-                    dist_L = idata.get("distortion_coefficients", idata.get("dist_coeffs"))
-                    edata = np.load(ext_path)
-                    rvec_L = edata.get("rotation_vector", edata.get("rvec"))
-                    tvec_L = edata.get("translation_vector", edata.get("tvec"))
-
-                    cam_res = getattr(app_config, "camera_resolution", None)
-                    if cam_res and cam_res[0] > 0:
-                        cam_w = cam_res[0]
-                    else:
-                        cam_w = 4608
-
-                    if K_raw is not None and K_raw[0, 2] > 1500 and cam_w != 4608:
-                        scale = cam_w / 4608.0
-                        K_L = K_raw.copy()
-                        K_L[0, 0] *= scale
-                        K_L[0, 2] *= scale
-                        K_L[1, 1] *= scale
-                        K_L[1, 2] *= scale
-                    else:
-                        K_L = K_raw
+                if (rvec_L is None or tvec_L is None) and os.path.exists(ext_path):
+                    with np.load(ext_path) as edata:
+                        rvec_L = edata.get("rotation_vector", edata.get("rvec"))
+                        tvec_L = edata.get("translation_vector", edata.get("tvec"))
 
         is_testing = "pytest" in sys.modules or "unittest" in sys.modules
         if K_L is None or rvec_L is None or tvec_L is None:
@@ -603,8 +627,25 @@ class StereoCalibrationScene(Scene):
         if dist_L is None:
             dist_L = np.zeros(5, dtype=np.float32)
 
-        K_R = K_L.copy()
-        dist_R = dist_L.copy()
+        # Load dedicated Right Camera Intrinsics if available; otherwise fall back to Left
+        K_R = None
+        dist_R = None
+        if storage:
+            right_int_path = storage.get_data_path("camera_right_calibration.npz")
+            K_R, dist_R = self._load_intrinsics_npz(right_int_path, cam_w)
+            if K_R is not None:
+                logging.info("Loaded dedicated right-camera intrinsics from %s", right_int_path)
+
+        if K_R is None:
+            logging.warning(
+                "Dedicated right-camera intrinsics (camera_right_calibration.npz) not found; "
+                "falling back to left-camera intrinsics. Run `light-map calibrate --camera right` "
+                "for better edge accuracy."
+            )
+            K_R = K_L.copy()
+            dist_R = dist_L.copy()
+        elif dist_R is None:
+            dist_R = np.zeros(5, dtype=np.float32)
 
         from light_map.rendering.projection import CameraProjectionModel
 
